@@ -59,6 +59,13 @@
       <artifactId>mysql-connector-j</artifactId>
       <version>8.4.0</version>
     </dependency>
+    <!-- Source: https://mvnrepository.com/artifact/org.dbunit/dbunit -->
+    <dependency>
+      <groupId>org.dbunit</groupId>
+      <artifactId>dbunit</artifactId>
+      <version>3.5.3</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
   
 
