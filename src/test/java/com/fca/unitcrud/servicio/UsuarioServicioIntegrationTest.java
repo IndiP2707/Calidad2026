@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.dbunit.Assertion;
 import org.dbunit.DBTestCase;
 import org.dbunit.PropertiesBasedJdbcDatabaseTester;
 import org.dbunit.database.DatabaseConfig;
@@ -32,6 +33,7 @@ import com.fca.unitcrud.modelo.Usuario;
 public class UsuarioServicioIntegrationTest extends DBTestCase {
 
     private static final String DATASET_PATH = "dataset-usuarios.xml";
+    private static final String DATASET_CREATE_EXPECTED_PATH = "dataset-usuarios-create-expected.xml";
     private static final String TABLA_USUARIO = "Usuario";
 
     private IDAOUsuario dao;
@@ -56,13 +58,18 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
 
     @Override
     protected IDataSet getDataSet() throws Exception {
-        InputStream inputStream = getClass().getClassLoader().getResourceAsStream(DATASET_PATH);
-        if (inputStream == null) {
-            throw new IllegalStateException("No se encontró el dataset en classpath: " + DATASET_PATH);
+        return cargarDataSet(DATASET_PATH);
+    }
+
+    private IDataSet cargarDataSet(String path) throws Exception {
+        try (InputStream inputStream = getClass().getClassLoader().getResourceAsStream(path)) {
+            if (inputStream == null) {
+                throw new IllegalStateException("No se encontró el dataset en classpath: " + path);
+            }
+            return new FlatXmlDataSetBuilder()
+                    .setColumnSensing(true)
+                    .build(inputStream);
         }
-        return new FlatXmlDataSetBuilder()
-                .setColumnSensing(true)
-                .build(inputStream);
     }
 
     @Override
@@ -97,18 +104,15 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
         assertThat(creado.getEmail()).isEqualTo("marta@example.com");
         assertThat(creado.getPassword()).isEqualTo("marta2026");
 
+        IDataSet expectedDataSet = cargarDataSet(DATASET_CREATE_EXPECTED_PATH);
         IDatabaseConnection connection = getConnection();
         try {
-            ITable tablaActual = connection.createDataSet().getTable(TABLA_USUARIO);
-            assertThat(tablaActual.getRowCount()).isEqualTo(3);
-
-            ITable consultaInsertado = connection.createQueryTable(
+            Assertion.assertEqualsByQuery(
+                    expectedDataSet,
+                    connection,
+                    "SELECT id, nombre, email, password FROM Usuario ORDER BY id",
                     TABLA_USUARIO,
-                    "SELECT id, nombre, email, password FROM Usuario WHERE email = 'marta@example.com'");
-            assertThat(consultaInsertado.getRowCount()).isEqualTo(1);
-            assertThat(((Number) consultaInsertado.getValue(0, "id")).intValue()).isEqualTo(creado.getId());
-            assertThat(consultaInsertado.getValue(0, "nombre")).isEqualTo("Marta Ruiz");
-            assertThat(consultaInsertado.getValue(0, "password")).isEqualTo("marta2026");
+                    new String[] { "id" });
         } finally {
             closeConnection(connection);
         }
@@ -116,16 +120,31 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
 
     @Test
     void deleteUserDebeEliminarRegistroDeBaseDeDatosCuandoIdExiste() throws Exception {
-        boolean eliminado = usuarioServicio.deleteUser(1);
-
-        assertThat(eliminado).isTrue();
-
         IDatabaseConnection connection = getConnection();
         try {
+            ITable tablaInicial = connection.createDataSet().getTable(TABLA_USUARIO);
+            assertThat(tablaInicial.getRowCount()).isEqualTo(2);
+
+            boolean eliminado = usuarioServicio.deleteUser(1);
+
+            assertThat(eliminado).isTrue();
+
             ITable tablaActual = connection.createDataSet().getTable(TABLA_USUARIO);
             assertThat(tablaActual.getRowCount()).isEqualTo(1);
-            assertThat(((Number) tablaActual.getValue(0, "id")).intValue()).isEqualTo(2);
-            assertThat(tablaActual.getValue(0, "email")).isEqualTo("luis@example.com");
+
+            ITable consultaEliminado = connection.createQueryTable(
+                    TABLA_USUARIO,
+                    "SELECT id, nombre, email, password FROM Usuario WHERE id = 1");
+            assertThat(consultaEliminado.getRowCount()).isZero();
+
+            ITable consultaRestante = connection.createQueryTable(
+                    TABLA_USUARIO,
+                    "SELECT id, nombre, email, password FROM Usuario WHERE id = 2");
+            assertThat(consultaRestante.getRowCount()).isEqualTo(1);
+            assertThat(((Number) consultaRestante.getValue(0, "id")).intValue()).isEqualTo(2);
+            assertThat(consultaRestante.getValue(0, "nombre")).isEqualTo("Luis Pérez");
+            assertThat(consultaRestante.getValue(0, "email")).isEqualTo("luis@example.com");
+            assertThat(consultaRestante.getValue(0, "password")).isEqualTo("clave1234");
         } finally {
             closeConnection(connection);
         }
@@ -157,12 +176,59 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
     }
 
     @Test
+    void updateUserDebeActualizarSoloPasswordDeAnaSinModificarSusOtrosDatos() throws Exception {
+        String nuevaPassword = "claveNueva2026";
+        assertThat(nuevaPassword).isNotNull();
+        assertThat(nuevaPassword.length()).isBetween(8, 16);
+
+        IDatabaseConnection connection = getConnection();
+        try {
+            ITable tablaInicial = connection.createDataSet().getTable(TABLA_USUARIO);
+            int conteoInicial = tablaInicial.getRowCount();
+            assertThat(conteoInicial).isEqualTo(2);
+
+            Usuario cambios = new Usuario(null, "ana@example.com", nuevaPassword, 1);
+            Usuario actualizado = usuarioServicio.updateUser(cambios);
+
+            assertThat(actualizado).isNotNull();
+            assertThat(actualizado.getId()).isEqualTo(1);
+            assertThat(actualizado.getNombre()).isEqualTo("Ana López");
+            assertThat(actualizado.getEmail()).isEqualTo("ana@example.com");
+            assertThat(actualizado.getPassword()).isEqualTo(nuevaPassword);
+
+            ITable tablaRealDespues = connection.createDataSet().getTable(TABLA_USUARIO);
+            assertThat(tablaRealDespues.getRowCount()).isEqualTo(conteoInicial);
+
+            ITable anaEnTabla = connection.createQueryTable(
+                    TABLA_USUARIO,
+                    "SELECT id, nombre, email, password FROM Usuario WHERE id = 1");
+            assertThat(anaEnTabla.getRowCount()).isEqualTo(1);
+            assertThat(((Number) anaEnTabla.getValue(0, "id")).intValue()).isEqualTo(1);
+            assertThat(anaEnTabla.getValue(0, "nombre")).isEqualTo("Ana López");
+            assertThat(anaEnTabla.getValue(0, "email")).isEqualTo("ana@example.com");
+            assertThat(anaEnTabla.getValue(0, "password")).isEqualTo(nuevaPassword);
+
+            ITable luisEnTabla = connection.createQueryTable(
+                    TABLA_USUARIO,
+                    "SELECT id, nombre, email, password FROM Usuario WHERE id = 2");
+            assertThat(luisEnTabla.getRowCount()).isEqualTo(1);
+            assertThat(((Number) luisEnTabla.getValue(0, "id")).intValue()).isEqualTo(2);
+            assertThat(luisEnTabla.getValue(0, "nombre")).isEqualTo("Luis Pérez");
+            assertThat(luisEnTabla.getValue(0, "email")).isEqualTo("luis@example.com");
+            assertThat(luisEnTabla.getValue(0, "password")).isEqualTo("clave1234");
+        } finally {
+            closeConnection(connection);
+        }
+    }
+
+    @Test
     void findAllUsersDebeRetornarTodosLosUsuariosDeLaBaseDeDatos() throws Exception {
         List<Usuario> usuarios = usuarioServicio.findAllUsers();
 
         IDatabaseConnection connection = getConnection();
         try {
             ITable tablaReal = connection.createDataSet().getTable(TABLA_USUARIO);
+            assertThat(tablaReal.getRowCount()).isEqualTo(2);
             List<Usuario> usuariosTablaReal = new ArrayList<>();
             for (int i = 0; i < tablaReal.getRowCount(); i++) {
                 usuariosTablaReal.add(new Usuario(
@@ -176,6 +242,30 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
                     .hasSize(tablaReal.getRowCount())
                     .usingRecursiveFieldByFieldElementComparator()
                     .containsExactlyInAnyOrderElementsOf(usuariosTablaReal);
+        } finally {
+            closeConnection(connection);
+        }
+    }
+
+    @Test
+    void findUserByEmailDebeRetornarAnaLopezCuandoCorreoExisteEnBaseDeDatos() throws Exception {
+        Usuario encontrado = usuarioServicio.findUserByEmail("ana@example.com");
+
+        assertThat(encontrado).isNotNull();
+        assertThat(encontrado.getId()).isEqualTo(1);
+        assertThat(encontrado.getNombre()).isEqualTo("Ana López");
+        assertThat(encontrado.getEmail()).isEqualTo("ana@example.com");
+
+        IDatabaseConnection connection = getConnection();
+        try {
+            ITable tablaReal = connection.createQueryTable(
+                    TABLA_USUARIO,
+                    "SELECT id, nombre, email, password FROM Usuario WHERE email = 'ana@example.com'");
+            assertThat(tablaReal.getRowCount()).isEqualTo(1);
+            assertThat(encontrado.getId()).isEqualTo(((Number) tablaReal.getValue(0, "id")).intValue());
+            assertThat(encontrado.getNombre()).isEqualTo(tablaReal.getValue(0, "nombre"));
+            assertThat(encontrado.getEmail()).isEqualTo(tablaReal.getValue(0, "email"));
+            assertThat(encontrado.getPassword()).isEqualTo(tablaReal.getValue(0, "password"));
         } finally {
             closeConnection(connection);
         }
