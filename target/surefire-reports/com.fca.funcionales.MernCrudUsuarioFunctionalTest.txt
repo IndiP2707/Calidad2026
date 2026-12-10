@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.fca.funcionales.MernCrudUsuarioFunctionalTest
 -------------------------------------------------------------------------------
-Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 93.99 s -- in com.fca.funcionales.MernCrudUsuarioFunctionalTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 174.5 s -- in com.fca.funcionales.MernCrudUsuarioFunctionalTest

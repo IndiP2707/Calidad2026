@@ -31,8 +31,8 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
- * Pruebas funcionales end-to-end con Selenium 4.54.0 para el flujo de creación
- * y actualización de usuarios en https://mern-crud-mpfr.onrender.com/.
+ * Pruebas funcionales end-to-end con Selenium 4.54.0 para el flujo CRUD
+ * de usuarios en https://mern-crud-mpfr.onrender.com/.
  */
 public class MernCrudUsuarioFunctionalTest {
 
@@ -47,13 +47,17 @@ public class MernCrudUsuarioFunctionalTest {
     private static final By NAME_INPUT = By.cssSelector("div.ui.modal.active input[name='name']");
     private static final By EMAIL_INPUT = By.cssSelector("div.ui.modal.active input[name='email']");
     private static final By AGE_INPUT = By.cssSelector("div.ui.modal.active input[name='age']");
-    private static final By GENDER_DROPDOWN = By.cssSelector("div.ui.modal.active div[role='listbox'].ui.selection.dropdown");
-    private static final By ADD_SUBMIT_BUTTON = By.xpath("//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]//button[normalize-space()='Add']");
-    private static final By SAVE_SUBMIT_BUTTON = By.xpath("//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]//button[normalize-space()='Save']");
+    private static final By GENDER_DROPDOWN = By
+            .cssSelector("div.ui.modal.active div[role='listbox'].ui.selection.dropdown");
+    private static final By ADD_SUBMIT_BUTTON = By.xpath(
+            "//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]//button[normalize-space()='Add']");
+    private static final By SAVE_SUBMIT_BUTTON = By.xpath(
+            "//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]//button[normalize-space()='Save']");
 
     private static final By SUCCESS_MESSAGE = By.cssSelector("div.ui.modal.active div.ui.green.success.message");
     private static final By WARNING_MESSAGE = By.cssSelector("div.ui.modal.active div.ui.yellow.warning.message");
-    private static final By CONFIRM_DELETE_YES = By.xpath("//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]//button[normalize-space()='Yes']");
+    private static final By CONFIRM_DELETE_YES = By.xpath(
+            "//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]//button[normalize-space()='Yes']");
 
     private static WebDriver driver;
     private static WebDriverWait wait;
@@ -83,7 +87,8 @@ public class MernCrudUsuarioFunctionalTest {
         emailsCreadosParaLimpiar = new ArrayList<>();
         driver.get(BASE_URL);
         wait.until(ExpectedConditions.elementToBeClickable(ADD_NEW_BUTTON));
-        // Esperar a que cargue la petición inicial de usuarios (o que el contenedor de tabla esté listo)
+        // Esperar a que cargue la petición inicial de usuarios (o que el contenedor de
+        // tabla esté listo)
         wait.until(ExpectedConditions.presenceOfElementLocated(By.cssSelector("table.ui.table tbody")));
     }
 
@@ -275,6 +280,32 @@ public class MernCrudUsuarioFunctionalTest {
         assertThat(driver.findElements(filaPorEmail(email))).isEmpty();
     }
 
+    @Test
+    void buscarUsuarioEnTabla() {
+        String sufijo = generarSufijoUnico();
+        String nombre = "Usuario Buscar " + sufijo;
+        String email = "bus_" + sufijo + "@correo.com";
+        String edad = "32";
+        String generoTexto = "Female";
+        String generoValor = "f";
+
+        // Precondición: registrar un usuario único y recargar la tabla desde el
+        // servidor
+        crearUsuarioBase(nombre, email, edad, generoTexto);
+        recargarYEsperarTabla();
+
+        List<WebElement> filas = driver.findElements(By.cssSelector("table.ui.table tbody tr"));
+        List<WebElement> coincidencias = filas.stream()
+                .filter(fila -> {
+                    List<WebElement> celdas = fila.findElements(By.tagName("td"));
+                    return celdas.size() >= 2 && email.equals(celdas.get(1).getText().trim());
+                })
+                .toList();
+
+        assertThat(coincidencias).hasSize(1);
+        verificarCeldasUsuario(coincidencias.get(0), nombre, email, edad, generoValor);
+    }
+
     private void recargarYEsperarTabla() {
         driver.navigate().refresh();
         wait.until(ExpectedConditions.elementToBeClickable(ADD_NEW_BUTTON));
@@ -293,6 +324,15 @@ public class MernCrudUsuarioFunctionalTest {
 
     private void verificarUsuarioEnTabla(String nombre, String email, String edad, String generoValor) {
         WebElement filaUsuario = wait.until(ExpectedConditions.visibilityOfElementLocated(filaPorEmail(email)));
+        verificarCeldasUsuario(filaUsuario, nombre, email, edad, generoValor);
+    }
+
+    private void verificarCeldasUsuario(
+            WebElement filaUsuario,
+            String nombre,
+            String email,
+            String edad,
+            String generoValor) {
         List<WebElement> celdas = filaUsuario.findElements(By.tagName("td"));
         assertThat(celdas).hasSizeGreaterThanOrEqualTo(4);
         assertThat(celdas.get(0).getText()).isEqualToIgnoringCase(nombre);
@@ -311,7 +351,8 @@ public class MernCrudUsuarioFunctionalTest {
         WebElement botonEdit = fila.findElement(By.xpath(".//button[normalize-space()='Edit']"));
         wait.until(ExpectedConditions.elementToBeClickable(botonEdit)).click();
         wait.until(ExpectedConditions.visibilityOfElementLocated(MODAL_ACTIVE));
-        // Esperar a que la carga asíncrona GET /api/users/{id} rellene el formulario antes de editar
+        // Esperar a que la carga asíncrona GET /api/users/{id} rellene el formulario
+        // antes de editar
         wait.until(ExpectedConditions.attributeToBe(EMAIL_INPUT, "value", email));
     }
 
@@ -331,7 +372,8 @@ public class MernCrudUsuarioFunctionalTest {
 
         By opcionGenero = By.xpath(
                 "//div[contains(@class,'ui') and contains(@class,'modal') and contains(@class,'active')]"
-                        + "//div[@role='option'][.//span[normalize-space()='" + generoTexto + "'] or normalize-space()='" + generoTexto + "']");
+                        + "//div[@role='option'][.//span[normalize-space()='" + generoTexto
+                        + "'] or normalize-space()='" + generoTexto + "']");
         wait.until(ExpectedConditions.elementToBeClickable(opcionGenero)).click();
 
         wait.until(ExpectedConditions.elementToBeClickable(submitButton)).click();
@@ -369,7 +411,8 @@ public class MernCrudUsuarioFunctionalTest {
     }
 
     private By filaPorEmail(String email) {
-        return By.xpath("//table[contains(@class,'ui') and contains(@class,'table')]/tbody/tr[td[2][normalize-space()='" + email + "']]");
+        return By.xpath("//table[contains(@class,'ui') and contains(@class,'table')]/tbody/tr[td[2][normalize-space()='"
+                + email + "']]");
     }
 
     private String generarSufijoUnico() {
