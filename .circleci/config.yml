@@ -19,6 +19,10 @@ jobs:
             - m2-cache-
 
       - run:
+          name: Build
+          command: mvn -B -DskipTests clean package
+
+      - run:
           name: Preparar cliente MySQL y esquema de base de datos
           command: |
             sudo apt-get update
