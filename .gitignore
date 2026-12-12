@@ -1,0 +1,11 @@
+# Maven build output, compiled files, reports, and temporary artifacts
+target/
+
+# Compiled Java classes
+*.class
+
+# Logs and temporary files
+*.log
+*.tmp
+*.dump
+hs_err_pid*

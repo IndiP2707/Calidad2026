@@ -3,7 +3,6 @@ package com.fca.unitcrud.servicio;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.dbunit.Assertion;
@@ -11,8 +10,11 @@ import org.dbunit.DBTestCase;
 import org.dbunit.PropertiesBasedJdbcDatabaseTester;
 import org.dbunit.database.DatabaseConfig;
 import org.dbunit.database.IDatabaseConnection;
+import org.dbunit.dataset.DefaultTable;
 import org.dbunit.dataset.IDataSet;
 import org.dbunit.dataset.ITable;
+import org.dbunit.dataset.SortedTable;
+import org.dbunit.dataset.filter.DefaultColumnFilter;
 import org.dbunit.dataset.xml.FlatXmlDataSetBuilder;
 import org.dbunit.ext.mysql.MySqlDataTypeFactory;
 import org.dbunit.ext.mysql.MySqlMetadataHandler;
@@ -107,12 +109,17 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
         IDataSet expectedDataSet = cargarDataSet(DATASET_CREATE_EXPECTED_PATH);
         IDatabaseConnection connection = getConnection();
         try {
-            Assertion.assertEqualsByQuery(
-                    expectedDataSet,
-                    connection,
-                    "SELECT id, nombre, email, password FROM Usuario ORDER BY id",
-                    TABLA_USUARIO,
-                    new String[] { "id" });
+            String[] ignoreCols = new String[] { "id" };
+            String[] sortCols = new String[] { "email" };
+
+            ITable expectedTable = DefaultColumnFilter.excludedColumnsTable(
+                    expectedDataSet.getTable(TABLA_USUARIO), ignoreCols);
+            ITable actualTable = DefaultColumnFilter.excludedColumnsTable(
+                    connection.createDataSet().getTable(TABLA_USUARIO), ignoreCols);
+
+            Assertion.assertEquals(
+                    new SortedTable(expectedTable, sortCols),
+                    new SortedTable(actualTable, sortCols));
         } finally {
             closeConnection(connection);
         }
@@ -229,19 +236,24 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
         try {
             ITable tablaReal = connection.createDataSet().getTable(TABLA_USUARIO);
             assertThat(tablaReal.getRowCount()).isEqualTo(2);
-            List<Usuario> usuariosTablaReal = new ArrayList<>();
-            for (int i = 0; i < tablaReal.getRowCount(); i++) {
-                usuariosTablaReal.add(new Usuario(
-                        (String) tablaReal.getValue(i, "nombre"),
-                        (String) tablaReal.getValue(i, "email"),
-                        (String) tablaReal.getValue(i, "password"),
-                        ((Number) tablaReal.getValue(i, "id")).intValue()));
+
+            DefaultTable tablaResultado = new DefaultTable(tablaReal.getTableMetaData());
+            for (int i = 0; i < usuarios.size(); i++) {
+                Usuario u = usuarios.get(i);
+                tablaResultado.addRow();
+                tablaResultado.setValue(i, "id", u.getId());
+                tablaResultado.setValue(i, "nombre", u.getNombre());
+                tablaResultado.setValue(i, "email", u.getEmail());
+                tablaResultado.setValue(i, "password", u.getPassword());
             }
 
-            assertThat(usuarios)
-                    .hasSize(tablaReal.getRowCount())
-                    .usingRecursiveFieldByFieldElementComparator()
-                    .containsExactlyInAnyOrderElementsOf(usuariosTablaReal);
+            String[] sortCols = new String[] { "email" };
+            Assertion.assertEquals(
+                    new SortedTable(getDataSet().getTable(TABLA_USUARIO), sortCols),
+                    new SortedTable(tablaReal, sortCols));
+            Assertion.assertEquals(
+                    new SortedTable(tablaReal, sortCols),
+                    new SortedTable(tablaResultado, sortCols));
         } finally {
             closeConnection(connection);
         }

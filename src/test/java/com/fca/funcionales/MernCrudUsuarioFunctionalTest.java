@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
@@ -37,9 +38,12 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 public class MernCrudUsuarioFunctionalTest {
 
     private static final String BASE_URL = "https://mern-crud-mpfr.onrender.com/";
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration TIMEOUT = Duration.ofSeconds(90);
+    private static final int WARMUP_MAX_INTENTOS = 3;
 
     private static final By ADD_NEW_BUTTON = By.xpath("//button[normalize-space()='Add New']");
+    private static final By TABLE_BODY = By.cssSelector("table.ui.table tbody");
+    private static final By LOADING_INDICATORS = By.cssSelector(".ui.loading, .ui.active.loader");
     private static final By MODAL_ACTIVE = By.cssSelector("div.ui.modal.transition.visible.active");
     private static final By MODAL_CLOSE_ICON = By.cssSelector("div.ui.modal.transition.visible.active i.close.icon");
     private static final By MODAL_DIMMER = By.cssSelector("div.ui.page.modals.dimmer.visible.active");
@@ -73,6 +77,7 @@ public class MernCrudUsuarioFunctionalTest {
 
         driver = crearChromeDriver(options);
         wait = new WebDriverWait(driver, TIMEOUT);
+        calentarServidorConReintentos();
     }
 
     @AfterAll
@@ -86,10 +91,30 @@ public class MernCrudUsuarioFunctionalTest {
     void setUp() {
         emailsCreadosParaLimpiar = new ArrayList<>();
         driver.get(BASE_URL);
+        esperarCargaInicialTabla();
+    }
+
+    private static void calentarServidorConReintentos() {
+        WebDriverException ultimoError = null;
+        for (int intento = 1; intento <= WARMUP_MAX_INTENTOS; intento++) {
+            try {
+                driver.get(BASE_URL);
+                esperarCargaInicialTabla();
+                return;
+            } catch (WebDriverException e) {
+                ultimoError = e;
+            }
+        }
+        throw ultimoError;
+    }
+
+    private static void esperarCargaInicialTabla() {
         wait.until(ExpectedConditions.elementToBeClickable(ADD_NEW_BUTTON));
-        // Esperar a que cargue la petición inicial de usuarios (o que el contenedor de
-        // tabla esté listo)
-        wait.until(ExpectedConditions.presenceOfElementLocated(By.cssSelector("table.ui.table tbody")));
+        wait.until(ExpectedConditions.presenceOfElementLocated(TABLE_BODY));
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(LOADING_INDICATORS));
+        wait.until(d -> Boolean.TRUE.equals(((JavascriptExecutor) d).executeScript(
+                "return document.readyState === 'complete' && "
+                        + "performance.getEntriesByType('resource').some(e => e.name.includes('/api/users') && e.responseEnd > 0);")));
     }
 
     @AfterEach
@@ -308,8 +333,7 @@ public class MernCrudUsuarioFunctionalTest {
 
     private void recargarYEsperarTabla() {
         driver.navigate().refresh();
-        wait.until(ExpectedConditions.elementToBeClickable(ADD_NEW_BUTTON));
-        wait.until(ExpectedConditions.presenceOfElementLocated(By.cssSelector("table.ui.table tbody tr")));
+        esperarCargaInicialTabla();
     }
 
     private void crearUsuarioBase(String nombre, String email, String edad, String generoTexto) {

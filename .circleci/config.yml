@@ -1,0 +1,56 @@
+version: 2.1
+
+jobs:
+  test:
+    docker:
+      - image: cimg/openjdk:21.0-browsers
+      - image: cimg/mysql:8.0
+        command: [--port=3307]
+        environment:
+          MYSQL_ROOT_PASSWORD: "123456"
+          MYSQL_DATABASE: "calidadSoftware2026"
+
+    steps:
+      - checkout
+
+      - restore_cache:
+          keys:
+            - m2-cache-{{ checksum "pom.xml" }}
+            - m2-cache-
+
+      - run:
+          name: Preparar cliente MySQL y esquema de base de datos
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y default-mysql-client
+            for i in $(seq 1 30); do
+              mysqladmin ping -h 127.0.0.1 -P 3307 -u root -p123456 --silent && break
+              sleep 2
+            done
+            grep -vE 'GTID_PURGED|SQL_LOG_BIN' src/test/resources/schema.sql | mysql -h 127.0.0.1 -P 3307 -u root -p123456 calidadSoftware2026
+
+      - run:
+          name: Ejecutando pruebas unitarias.
+          command: mvn -B test -Punitarias
+
+      - run:
+          name: Ejecutando pruebas de integración.
+          command: mvn -B test -Pintegracion
+
+      - run:
+          name: Ejecutando pruebas funcionales.
+          command: mvn -B test -Pfuncionales
+
+      - save_cache:
+          paths:
+            - ~/.m2
+          key: m2-cache-{{ checksum "pom.xml" }}
+
+      - store_test_results:
+          path: target/surefire-reports
+
+workflows:
+  version: 2
+  pruebas-calidad:
+    jobs:
+      - test
