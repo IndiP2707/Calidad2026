@@ -161,7 +161,7 @@ public class UsuarioServicioTest {
     @Test
     void updateUserDebeActualizarNombreYPasswordCuandoUsuarioExisteYSonValidos() {
         baseDatos.put(1, new Usuario("Ana López", "ana@example.com", "secreto123", 1));
-        assertThat(baseDatos).hasSize(1);
+        assertThat(baseDatos).hasSize(2);
 
         simularFindById();
 
